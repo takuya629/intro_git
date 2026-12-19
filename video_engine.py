@@ -185,19 +185,37 @@ def main() -> None:
     targets = [(args.row, rows[args.row - 1])] if args.row else list(enumerate(rows, 1))
     out_dir = Path(EXPORT["out_dir"])
 
-    for no, r in targets:
-        title, body, name = (r[c].strip() for c in CSV_COLUMNS)
-        if not (title and body and name):
-            print(f"[skip] {no}行目: 空の項目があります ({title or '(タイトルなし)'})")
-            continue
-        out = out_dir / name
-        render(title, body, out)
-        print(f"[ok]   {no}行目 -> {out}")
-        if args.preview:
-            p = out.with_suffix(".preview.png")
-            save_preview(title, body, p)
-            print(f"       preview -> {p}")
+    failures = []  # (行番号, タイトル, 理由)
+    for no, r in targets:  # 1本ずつ順番に。終わるまで次は始めない
+        title, body, name = ((r.get(c) or "").strip() for c in CSV_COLUMNS)
+        try:
+            empty = [c for c, v in zip(CSV_COLUMNS, (title, body, name)) if not v]
+            if empty:
+                raise ValueError(f"空の項目: {'・'.join(empty)}")
+            out = out_dir / name
+            render(title, body, out)
+            print(f"[ok]   {no}行目 -> {out}")
+            if args.preview:
+                p = out.with_suffix(".preview.png")
+                save_preview(title, body, p)
+                print(f"       preview -> {p}")
+        except Exception as e:  # 失敗しても止めずに記録して次の行へ
+            failures.append((no, title or "(タイトルなし)", str(e)))
+            print(f"[fail] {no}行目: {e}")
 
+    ok = len(targets) - len(failures)
+    print(f"\n完了: 成功 {ok}本 / 失敗 {len(failures)}本")
+    log = out_dir / "failures.csv"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with open(log, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["行", "タイトル", "理由"])
+        w.writerows(failures)
+    if failures:
+        print("失敗した行:")
+        for no, title, reason in failures:
+            print(f"  - {no}行目 {title}: {reason}")
+        print(f"(記録: {log})")
 
 if __name__ == "__main__":
     main()
