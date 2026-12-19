@@ -19,26 +19,26 @@ from PIL import Image, ImageDraw, ImageFont
 
 # ---- 書き出し設定 -------------------------------------------------------
 EXPORT = {
-    "width": 1080,
-    "height": 1920,  # 縦型ショート
+    "width": 1920,
+    "height": 1080,  # 16:9
     "fps": 30,
-    "seconds": 6.0,
-    "out_dir": "out",
+    "seconds": 5.0,
+    "out_dir": "output",
     "crf": 20,
 }
 
-# ---- 見た目 (色は3色まで) -----------------------------------------------
+# ---- 見た目 (背景は紫、文字は白) ---------------------------------------
 STYLE = {
     "font": "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
-    "bg": (18, 22, 32),          # 1. 背景
-    "text": (245, 245, 240),     # 2. 文字
-    "accent": (255, 196, 0),     # 3. アクセント
-    "margin": 90,                # 画面の端から離す
-    "title_size": 54,
-    "body_size_max": 120,
-    "body_size_min": 72,
-    "body_max_lines": 3,
-    "body_center_y": 0.56,       # 中央より少し下
+    "bg": (0x53, 0x3A, 0xFC),    # 背景 #533AFC
+    "text": (255, 255, 255),     # 文字 白
+    "accent": (255, 255, 255),   # タイトル・線も白
+    "margin": 120,               # 画面の端から離す
+    "title_size": 48,
+    "body_size_max": 110,
+    "body_size_min": 64,
+    "body_max_lines": 2,
+    "body_center_y": 0.55,       # 中央より少し下
     "line_gap": 1.25,
 }
 
@@ -85,13 +85,13 @@ def fit_body(text: str, max_width: int):
 
 
 class Layout:
-    """1本分の静的なレイアウトを先に計算しておく。"""
+    """1本分の配置を先に計算しておく。"""
 
     def __init__(self, title: str, body: str):
         W, H, m = EXPORT["width"], EXPORT["height"], STYLE["margin"]
         self.title_font = ImageFont.truetype(STYLE["font"], STYLE["title_size"])
         self.title = title
-        self.title_y = int(H * 0.16)
+        self.title_y = int(H * 0.12)
         self.body_font, self.body_lines = fit_body(body, W - 2 * m)
         size = self.body_font.size
         self.line_h = int(size * STYLE["line_gap"])
@@ -134,6 +134,7 @@ def draw_frame(lay: Layout, t: float) -> Image.Image:
 
 
 def render(title: str, body: str, out_path: Path) -> None:
+    """1本書き出す。終わるまで待ってから戻るので、次の1本と同時には走らない。"""
     W, H, fps = EXPORT["width"], EXPORT["height"], EXPORT["fps"]
     n = int(EXPORT["seconds"] * fps)
     lay = Layout(title, body)
@@ -141,9 +142,8 @@ def render(title: str, body: str, out_path: Path) -> None:
     cmd = [
         "ffmpeg", "-y", "-loglevel", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-",
-        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",  # 無音トラック (SNS互換用)
-        "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(EXPORT["crf"]),
-        "-c:a", "aac", "-movflags", "+faststart", str(out_path),
+        "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(EXPORT["crf"]),
+        "-movflags", "+faststart", str(out_path),
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     for f in range(n):
@@ -153,11 +153,11 @@ def render(title: str, body: str, out_path: Path) -> None:
         raise RuntimeError(f"ffmpeg failed: {out_path}")
 
 
-def save_preview(title: str, body: str, out_path: Path, times=(0.2, 0.6, 1.2, 3.0)) -> None:
+def save_preview(title: str, body: str, out_path: Path, times=(0.2, 0.6, 1.2, 4.0)) -> None:
     """確認用: 指定秒のコマを横に並べた1枚の画像。"""
     lay = Layout(title, body)
     W, H = EXPORT["width"], EXPORT["height"]
-    scale = 0.3
+    scale = 0.25
     w, h = int(W * scale), int(H * scale)
     sheet = Image.new("RGB", (w * len(times) + 10 * (len(times) + 1), h + 20), (60, 60, 60))
     for i, t in enumerate(times):
